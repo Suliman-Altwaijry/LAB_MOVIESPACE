@@ -1,0 +1,10 @@
+{% load static %}
+<label class="portrait-option"{% if widget.attrs.id %} for="{{ widget.attrs.id }}"{% endif %}>
+  {% include "django/forms/widgets/input.html" %}
+  {% if widget.value == "woman" %}
+    <img src="{% static 'actors/anonymous-woman.webp' %}" width="48" height="48" alt="">
+  {% else %}
+    <img src="{% static 'actors/unknown-profile.svg' %}" width="48" height="48" alt="">
+  {% endif %}
+  <span>{{ widget.label }}</span>
+</label>

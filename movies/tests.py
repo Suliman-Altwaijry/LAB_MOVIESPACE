@@ -1,0 +1,250 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from actors.models import Actor
+
+from .models import Movie, Review
+
+
+def picture(name):
+    data = BytesIO()
+    Image.new("RGB", (6, 6), "green").save(data, format="PNG")
+    return SimpleUploadedFile(f"{name}.png", data.getvalue(), content_type="image/png")
+
+
+class CatalogTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.actor = Actor.objects.create(name="Maya Nasser", bio="Bio", avatar="actor.png")
+        cls.movie = Movie.objects.create(
+            title="Night Orchard", category="horror", age_rating="16+",
+            release_year=2025, description="Description", featured_image="orchard.png",
+        )
+        cls.other_movie = Movie.objects.create(
+            title="Midnight Train", category="thriller", age_rating="PG",
+            release_year=2024, description="Description", featured_image="train.png",
+        )
+        cls.movie.cast.add(cls.actor)
+        cls.other_movie.cast.add(cls.actor)
+
+    def setUp(self):
+        media = TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        config = override_settings(MEDIA_ROOT=media.name)
+        config.enable()
+        self.addCleanup(config.disable)
+
+    def test_case_insensitive_search_combines_filters_and_keeps_selection(self):
+        url = reverse("movies:list")
+        for query in (
+            {"q": "NIGH", "category": "horror", "age_rating": "16+"},
+            {"category": "horror"},
+            {"age_rating": "16+"},
+        ):
+            response = self.client.get(url, query)
+            self.assertContains(response, self.movie.title)
+            self.assertNotContains(response, self.other_movie.title)
+        self.assertContains(self.client.get(url, {"q": "NIGH"}), 'value="NIGH"')
+        response = self.client.get(url, {"q": "NIGH", "category": "horror", "age_rating": "16+"})
+        self.assertContains(response, '<option value="horror" selected>', html=False)
+        self.assertContains(response, '<option value="16+" selected>', html=False)
+        self.assertContains(self.client.get(url), self.other_movie.title)
+        self.assertContains(self.client.get(url, {"q": "missing"}), "No matching movies")
+        actors_list = reverse("actors:list")
+        self.assertContains(self.client.get(actors_list, {"q": "a NaSS"}), self.actor.name)
+        self.assertContains(self.client.get(actors_list, {"q": "missing"}), "No matching actors")
+
+    def test_home_orders_new_releases_and_cast_links_go_both_ways(self):
+        newest = Movie.objects.create(
+            title="Afterlight", category="drama", age_rating="PG", release_year=2026,
+            description="Description", featured_image="new.png",
+        )
+        self.assertEqual(self.client.get(reverse("home")).context["spotlight"], newest)
+        self.assertContains(self.client.get(self.movie.get_absolute_url()), self.actor.get_absolute_url())
+        response = self.client.get(self.actor.get_absolute_url())
+        for movie in (self.movie, self.other_movie):
+            self.assertContains(response, movie.get_absolute_url())
+        self.assertContains(self.client.get(reverse("home")), "2 films")
+
+    def test_review_validates_score_and_appears_in_both_places(self):
+        url = self.movie.get_absolute_url()
+        invalid = self.client.post(url, {"text": "Bad score", "score": 6})
+        self.assertContains(invalid, "Select a valid choice")
+        self.assertFalse(Review.objects.exists())
+        self.assertRedirects(
+            self.client.post(url, {"name": "Sam Rivera", "text": "A strong ending.", "score": 5}),
+            f"{url}#reviews",
+        )
+        review = Review.objects.get(movie=self.movie)
+        delete_url = reverse("movies:review_delete", args=[self.movie.pk, review.pk])
+        detail = self.client.get(url)
+        self.assertContains(detail, "A strong ending.")
+        self.assertContains(detail, 'aria-label="Delete review by Sam Rivera"')
+        self.assertContains(detail, delete_url)
+        self.assertContains(self.client.get(reverse("home")), "Sam Rivera")
+        self.assertNotContains(self.client.get(self.other_movie.get_absolute_url()), "A strong ending.")
+
+        confirmation = self.client.get(delete_url)
+        self.assertContains(confirmation, "Delete review")
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+        wrong_movie = reverse("movies:review_delete", args=[self.other_movie.pk, review.pk])
+        self.assertEqual(self.client.post(wrong_movie).status_code, 404)
+        self.assertRedirects(self.client.post(delete_url), f"{url}#reviews")
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+
+        Review.objects.create(movie=self.movie, text="An older review.", score=4)
+        self.assertContains(self.client.get(url), "Anonymous")
+
+    def test_create_edit_and_delete_movie_and_actor(self):
+        actors_list = reverse("actors:list")
+        actor_fields = {"name": "New Actor", "bio": "Profile", "avatar": picture("old-avatar")}
+        self.assertEqual(self.client.post(reverse("actors:add"), actor_fields).status_code, 302)
+        actor = Actor.objects.get(name="New Actor")
+        old_avatar = actor.avatar.name
+        edit_actor = reverse("actors:edit", args=[actor.pk])
+        self.assertRedirects(
+            self.client.post(edit_actor, {"name": "Updated Actor", "bio": "Updated bio", "avatar": picture("new-avatar")}),
+            actor.get_absolute_url(),
+        )
+        actor.refresh_from_db()
+        self.assertNotEqual(actor.avatar.name, old_avatar)
+
+        data = {
+            "title": "New Film", "directors": "First Director", "description": "Plot", "release_year": 2025, "category": "action",
+            "age_rating": "PG", "cast": [actor.pk], "featured_image": picture("original"),
+        }
+        self.assertEqual(self.client.post(reverse("movies:add"), data).status_code, 302)
+        movie = Movie.objects.get(title="New Film")
+        self.assertTrue(movie.cast.filter(pk=actor.pk).exists())
+        self.assertContains(self.client.get(movie.get_absolute_url()), "Directed by First Director")
+        original = movie.featured_image.name
+        edit_movie = reverse("movies:edit", args=[movie.pk])
+        clean_data = {key: value for key, value in data.items() if key != "featured_image"}
+        self.assertRedirects(
+            self.client.post(edit_movie, {**clean_data, "title": "Edited Film", "directors": "Second Director"}),
+            movie.get_absolute_url(),
+        )
+        movie.refresh_from_db()
+        self.assertEqual(movie.featured_image.name, original)
+        self.assertEqual(movie.title, "Edited Film")
+        self.assertContains(self.client.get(movie.get_absolute_url()), "Directed by Second Director")
+        self.assertRedirects(
+            self.client.post(edit_movie, {**clean_data, "featured_image": picture("replacement")}),
+            movie.get_absolute_url(),
+        )
+        movie.refresh_from_db()
+        self.assertNotEqual(movie.featured_image.name, original)
+
+        for record, delete_url, list_url in (
+            (actor, reverse("actors:delete", args=[actor.pk]), actors_list),
+            (movie, reverse("movies:delete", args=[movie.pk]), reverse("movies:list")),
+        ):
+            confirmation = self.client.get(delete_url)
+            self.assertContains(confirmation, str(record))
+            self.assertContains(confirmation, record.get_absolute_url())
+            self.assertContains(confirmation, 'aria-label="Main"')
+            self.assertContains(confirmation, "<footer")
+            self.assertRedirects(self.client.post(delete_url), list_url)
+            self.assertEqual(self.client.get(record.get_absolute_url()).status_code, 404)
+        self.assertFalse(movie.cast.exists())
+
+    def test_gallery_accepts_images_and_only_removes_selected_movie_image(self):
+        edit_url = reverse("movies:edit", args=[self.movie.pk])
+        self.assertContains(self.client.get(edit_url), "Edit gallery")
+        invalid = SimpleUploadedFile("fake.png", b"not an image")
+        response = self.client.post(edit_url, {"action": "gallery", "image": invalid})
+        self.assertContains(response, "Upload a valid image")
+        for name in ("first", "second"):
+            response = self.client.post(edit_url, {"action": "gallery", "image": picture(name)})
+            self.assertRedirects(response, f"{edit_url}#gallery")
+        first, second = self.movie.gallery.all()
+        detail = self.movie.get_absolute_url()
+        self.assertContains(self.client.get(detail), first.image.url)
+        self.assertContains(self.client.get(detail), second.image.url)
+        wrong_movie = reverse("movies:gallery_remove", args=[self.other_movie.pk, first.pk])
+        self.assertEqual(self.client.post(wrong_movie).status_code, 404)
+        remove_url = reverse("movies:gallery_remove", args=[self.movie.pk, first.pk])
+        self.assertEqual(self.client.get(remove_url).status_code, 405)
+        self.assertEqual(Client(enforce_csrf_checks=True).post(remove_url).status_code, 403)
+        self.assertEqual(self.client.post(remove_url).status_code, 400)
+        self.assertTrue(self.movie.gallery.filter(pk=first.pk).exists())
+        self.assertRedirects(
+            self.client.post(remove_url, {"confirmed": "1"}), f"{edit_url}#gallery"
+        )
+        self.assertFalse(self.movie.gallery.filter(pk=first.pk).exists())
+        self.assertContains(self.client.get(detail), second.image.url)
+
+        Review.objects.create(movie=self.movie, text="Review to remove", score=5)
+        self.client.post(reverse("movies:delete", args=[self.movie.pk]))
+        self.assertFalse(Review.objects.filter(movie_id=self.movie.pk).exists())
+        self.assertFalse(type(second).objects.filter(pk=second.pk).exists())
+
+
+    def test_actor_portraits_fall_back_in_cards_details_and_cast(self):
+        default_actor = Actor.objects.create(name="No photo", bio="Bio")
+        default_url = "/static/actors/unknown-profile.svg"
+        self.assertContains(self.client.get(default_actor.get_absolute_url()), default_url)
+
+        add_url = reverse("actors:add")
+        portrait_url = "/static/actors/anonymous-woman.webp"
+        self.assertContains(self.client.get(add_url), portrait_url)
+        created = self.client.post(add_url, {
+            "name": "Tess", "bio": "Bio", "avatar_placeholder": Actor.Placeholder.WOMAN,
+        })
+        actor = Actor.objects.get(name="Tess")
+        self.assertRedirects(created, actor.get_absolute_url())
+        self.movie.cast.add(actor)
+        for url in (reverse("actors:list"), actor.get_absolute_url(), self.movie.get_absolute_url()):
+            self.assertContains(self.client.get(url), f'src="{portrait_url}"')
+        self.assertContains(self.client.get(self.actor.get_absolute_url()), 'src="/media/actor.png"')
+
+        edit_url = reverse("actors:edit", args=[actor.pk])
+        fields = {"name": actor.name, "bio": actor.bio, "avatar_placeholder": Actor.Placeholder.WOMAN}
+        self.assertRedirects(self.client.post(edit_url, {**fields, "avatar": picture("tess")}), actor.get_absolute_url())
+        actor.refresh_from_db()
+        self.assertContains(self.client.get(actor.get_absolute_url()), actor.avatar.url)
+        self.assertRedirects(self.client.post(edit_url, {**fields, "avatar-clear": "on"}), actor.get_absolute_url())
+        self.assertContains(self.client.get(actor.get_absolute_url()), f'src="{portrait_url}"')
+
+
+    def test_movie_details_show_a_trailer_and_gallery_description(self):
+        page = self.movie.get_absolute_url()
+        self.assertNotContains(self.client.get(page), "Watch trailer")
+        self.movie.trailer = "movies/trailers/orchard-trailer.mp4"
+        self.movie.save(update_fields=["trailer"])
+        self.movie.gallery.create(image="movies/gallery/staircase.webp", alt_text="A dark staircase.")
+        response = self.client.get(page)
+        self.assertContains(response, "Watch trailer")
+        self.assertContains(response, 'src="/media/movies/trailers/orchard-trailer.mp4"')
+        self.assertContains(response, 'poster="/media/movies/gallery/staircase.webp"')
+        self.assertContains(response, 'alt="A dark staircase."')
+
+    def test_plain_letter_search_keeps_active_filters(self):
+        self.movie.title = "Léon: The Professional"
+        self.movie.save(update_fields=["title"])
+        response = self.client.get(reverse("movies:list"), {
+            "q": "LEON", "category": "horror", "age_rating": "16+",
+        })
+        self.assertContains(response, self.movie.title)
+        self.assertContains(response, 'value="LEON"')
+        self.assertNotContains(response, self.other_movie.title)
+        self.assertEqual(len(response.context["movies"]), 1)
+
+    def test_curated_excerpt_has_description_and_hides_local_trailer_field(self):
+        self.movie.title = "Oppenheimer"
+        self.movie.release_year = 2023
+        self.movie.save(update_fields=["title", "release_year"])
+        detail = self.client.get(self.movie.get_absolute_url())
+        self.assertNotContains(detail, "Describe the excerpt")
+        self.assertContains(detail, 'class="sr-only" id="trailer-description"')
+        self.assertContains(detail, "Glowing orange fire")
+        editor = self.client.get(reverse("movies:edit", args=[self.movie.pk]))
+        self.assertNotContains(editor, 'name="trailer"')
+        self.assertContains(editor, "plays a 15-second silent trailer")
+        regular = self.client.get(reverse("movies:edit", args=[self.other_movie.pk]))
+        self.assertContains(regular, 'name="trailer"')
