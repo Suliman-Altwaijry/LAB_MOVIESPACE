@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}All movies | MovieSpace{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <h1>All movies</h1>
+    <a class="button primary" href="{% url 'movies:add' %}">{% include "shared/icon.html" with name="plus" %} Add movie</a>
+  </div>
+  <form class="filters" method="get" role="search" aria-label="Find movies">
+    {% for field in filters %}{% include "shared/field.html" %}{% endfor %}
+    <div class="filter-actions">
+      <button class="button primary" type="submit">Apply filters</button>
+      <a class="button outline" href="{% url 'movies:list' %}">Reset</a>
+    </div>
+  </form>
+  {% if movies %}
+    <p class="result-count">{{ movies|length }} film{{ movies|length|pluralize }}</p>
+    <div class="movie-grid collection-grid">
+      {% for movie in movies %}{% include "movies/card.html" %}{% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      {% if request.GET %}
+        <h2>No matching movies</h2><p>Try another title or reset the filters to see the full catalog.</p>
+      {% else %}
+        <h2>The catalog is empty</h2><p>Add a movie to get started.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

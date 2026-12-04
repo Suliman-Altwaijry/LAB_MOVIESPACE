@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ movie.title }} | MovieSpace{% endblock %}
+{% block content %}
+  <p class="breadcrumb"><a href="{% url 'movies:list' %}">All movies</a><span aria-hidden="true">/</span>{{ movie.title }}</p>
+  <div class="film-detail">
+    <div class="detail-copy">
+      <p class="detail-meta"><span>{{ movie.release_year }}</span><span>{{ movie.get_category_display }}</span><span class="age" aria-label="Age rating {{ movie.age_rating }}">{{ movie.age_rating }}</span></p>
+      <h1>{{ movie.title }}</h1>
+      {% if movie.directors %}
+        <p class="detail-meta">Directed by {{ movie.directors }}</p>
+      {% endif %}
+      {% if movie.average_score is not None %}
+        <p class="detail-score">{% include "shared/icon.html" with name="star" %} {{ movie.average_score|floatformat:1 }} / 5 <span class="muted">average review score</span></p>
+      {% endif %}
+      <p class="description">{{ movie.description }}</p>
+      {% if trailer_id or movie.trailer %}
+      <div class="actions">
+          <a class="button primary" href="#trailer">{% include "shared/icon.html" with name="film" %} Watch trailer</a>
+      </div>
+      {% endif %}
+      <div class="film-management">
+        <a class="text-link" href="{% url 'movies:edit' movie.pk %}">Edit movie</a>
+        <a class="text-link danger-link" href="{% url 'movies:delete' movie.pk %}">Delete movie</a>
+      </div>
+    </div>
+    <img class="featured-art" src="{{ movie.featured_image.url }}" width="1280" height="720" alt="Featured image for {{ movie.title }}">
+  </div>
+
+  {% if trailer_id or movie.trailer %}
+    <section class="section" id="trailer" aria-labelledby="trailer-title">
+      <div class="section-heading"><h2 id="trailer-title">Trailer</h2></div>
+      {% if trailer_id %}
+        <div class="trailer-stage" id="trailer-stage" data-title="Trailer for {{ movie.title }}"
+             data-trailer="https://www.youtube-nocookie.com/embed/{{ trailer_id }}?mute=1&amp;playsinline=1&amp;start={{ trailer_start }}&amp;end={{ trailer_start|add:"15" }}&amp;controls=0&amp;disablekb=1&amp;fs=0&amp;enablejsapi=1&amp;rel=0">
+          <img class="trailer-poster" src="{% if gallery %}{{ gallery.0.image.url }}{% else %}{{ movie.featured_image.url }}{% endif %}" alt="" width="1280" height="720" loading="lazy">
+        </div>
+        <p class="muted media-status" data-trailer-status role="status"></p>
+        <p class="sr-only" id="trailer-description">{{ trailer_description }}</p>
+      {% else %}
+      <video class="trailer-player" id="trailer-stage" data-local-trailer controls playsinline preload="metadata"
+             width="1280" height="720" aria-label="Trailer for {{ movie.title }}"
+             aria-describedby="trailer-alternative"
+             poster="{% if gallery %}{{ gallery.0.image.url }}{% else %}{{ movie.featured_image.url }}{% endif %}">
+        <source src="{{ movie.trailer.url }}" type="video/mp4">
+        <a href="{{ movie.trailer.url }}">Open trailer</a>
+      </video>
+      <p class="sr-only" id="trailer-alternative">
+        {{ movie.title }}. {{ movie.description }} {% for still in gallery %}{{ still.alt_text }} {% endfor %}
+      </p>
+      {% endif %}
+      <div class="trailer-controls" data-trailer-controls hidden>
+        <button class="button outline media-icon-button" type="button" data-trailer-control aria-label="Play trailer" aria-controls="trailer-stage">
+          {% include "shared/icon.html" with name="play" %}
+        </button>
+        <input class="trailer-progress" type="range" data-trailer-progress aria-label="Trailer progress"
+               min="0" max="{% if trailer_id %}15{% else %}0{% endif %}" value="0" step="0.1" disabled>
+        <span class="trailer-time">
+          {% include "shared/icon.html" with name="clock" %}
+          <span data-trailer-time>0:00 / {% if trailer_id %}0:15{% else %}0:00{% endif %}</span>
+        </span>
+        <button class="button outline media-icon-button" type="button" data-trailer-sound aria-label="Unmute trailer" aria-controls="trailer-stage">
+          {% include "shared/icon.html" with name="volume-x" %}
+        </button>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="section" aria-labelledby="gallery-title"{% if gallery %} data-gallery{% endif %}>
+    <div class="section-heading"><h2 id="gallery-title">Film stills</h2></div>
+    {% if gallery %}
+      <div class="gallery-viewer">
+        <div class="film-strip" hidden tabindex="0" aria-label="Film stills. Use the arrow keys to browse. Press Enter to enlarge a still."></div>
+        <div class="film-stills" id="film-stills" tabindex="0" aria-label="Film stills">
+          {% for image in gallery %}
+            <a class="gallery-art" href="{{ image.image.url }}">
+              <img src="{{ image.image.url }}" alt="{{ image.alt_text|default:movie.title }}" loading="lazy">
+            </a>
+          {% endfor %}
+        </div>
+        <div class="gallery-controls" hidden>
+          <button class="button media-icon-button" type="button" data-previous aria-label="Previous photo" aria-controls="film-stills">
+            {% include "shared/icon.html" with name="chevron-left" %}
+          </button>
+          <button class="button media-icon-button" type="button" data-next aria-label="Next photo" aria-controls="film-stills">
+            {% include "shared/icon.html" with name="chevron-right" %}
+          </button>
+          <div class="gallery-dots" aria-hidden="true">{% for image in gallery %}<span></span>{% endfor %}</div>
+          <span class="sr-only" data-position aria-live="polite"></span>
+        </div>
+      </div>
+      <dialog class="still-dialog" aria-label="Film still" data-still-dialog>
+        <div class="still-dialog-view">
+          <img alt="">
+          <button class="button media-icon-button" type="button" data-close-still aria-label="Close photo" autofocus>
+            {% include "shared/icon.html" with name="x" %}
+          </button>
+          {% if gallery|length > 1 %}
+            <button class="button media-icon-button" type="button" data-dialog-previous aria-label="Previous photo">
+              {% include "shared/icon.html" with name="chevron-left" %}
+            </button>
+            <button class="button media-icon-button" type="button" data-dialog-next aria-label="Next photo">
+              {% include "shared/icon.html" with name="chevron-right" %}
+            </button>
+          {% endif %}
+          <span class="sr-only" data-dialog-position aria-live="polite"></span>
+        </div>
+      </dialog>
+    {% else %}
+      <p class="muted">No stills yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="section" aria-labelledby="cast-title">
+    <div class="section-heading"><h2 id="cast-title">Cast</h2></div>
+    <ul class="cast-list">
+      {% for actor in movie.cast.all %}
+        <li><a href="{{ actor.get_absolute_url }}"><img src="{{ actor.avatar_url }}" alt="" width="52" height="52" loading="lazy">{{ actor.name }}</a></li>
+      {% empty %}
+        <li class="muted">No cast listed.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="reviews">
+    <div class="section-heading"><h2 id="reviews">Reviews</h2></div>
+    <div class="review-layout">
+      {% include "movies/reviews.html" with reviews=movie.reviews.all %}
+      <form class="panel stack" method="post" action="{{ movie.get_absolute_url }}#review-form" id="review-form">
+        <h3>Write a review</h3>
+        {% csrf_token %}
+        {{ review_form.non_field_errors }}
+        {% for field in review_form %}{% include "shared/field.html" %}{% endfor %}
+        <div><button class="button primary" type="submit">{% include "shared/icon.html" with name="message-square" %} Post review</button></div>
+      </form>
+    </div>
+  </section>
+<script type="module" src="{% static "movie-detail.js" %}?v=7"></script>
+{% endblock %}

@@ -1,0 +1,9 @@
+<article class="actor-card">
+  <a href="{{ actor.get_absolute_url }}">
+    <img src="{{ actor.avatar_url }}" alt="" width="360" height="360" loading="lazy">
+    <div>
+      <h3>{{ actor.name }}</h3>
+      <p class="muted">{{ actor.movie_count }} film{{ actor.movie_count|pluralize }}</p>
+    </div>
+  </a>
+</article>

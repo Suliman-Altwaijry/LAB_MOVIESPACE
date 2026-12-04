@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }} | MovieSpace{% endblock %}
+{% block content %}
+  <p class="breadcrumb"><a href="{{ list_url }}">{{ collection }}</a>{% if object %}<span aria-hidden="true">/</span><a href="{{ cancel_url }}">{{ object }}</a>{% endif %}</p>
+  <div class="page-heading editor-title"><h1>{{ title }}</h1></div>
+  <form class="panel editor stack" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      {% if field.name == image_field and current_image %}
+        <div class="current-art">
+          <img src="{{ current_image }}" alt="" width="112" height="84">
+          <p class="help">Current {{ field.label|lower }}. Upload a file below to replace it.</p>
+        </div>
+      {% endif %}
+      {% include "shared/field.html" %}
+    {% endfor %}
+    {% if curated_trailer %}
+      <p class="help">The movie page plays a 15-second silent trailer.</p>
+    {% endif %}
+    <div class="actions">
+      <button class="button primary" type="submit">{% if object %}Save changes{% else %}{{ title }}{% endif %}</button>
+      <a class="button outline" href="{{ cancel_url }}">Cancel</a>
+    </div>
+  </form>
+
+  {% if gallery_form %}
+    <section class="section" id="gallery" aria-labelledby="gallery-title">
+      <div class="section-heading"><h2 id="gallery-title" tabindex="-1">Edit gallery</h2></div>
+      <p class="muted gallery-status" role="status" data-gallery-status></p>
+      <form class="panel editor stack" method="post" enctype="multipart/form-data" action="#gallery">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="gallery">
+        {{ gallery_form.non_field_errors }}
+        {% for field in gallery_form %}{% include "shared/field.html" %}{% endfor %}
+        <div><button class="button primary" type="submit">{% include "shared/icon.html" with name="image-plus" %} Add gallery image</button></div>
+      </form>
+      <div class="gallery-grid gallery-edit">
+        {% for image in object.gallery.all %}
+          <article>
+            <img src="{{ image.image.url }}" alt="Gallery image {{ forloop.counter }} for {{ object.title }}" loading="lazy">
+            <details class="gallery-removal">
+              <summary>
+                <span class="remove-label">Remove photo</span><span class="keep-label">Keep photo</span><span class="sr-only"> {{ forloop.counter }}</span>
+              </summary>
+              <form method="post" action="{% url 'movies:gallery_remove' object.pk image.pk %}">
+                {% csrf_token %}
+                <button class="button danger" type="submit" name="confirmed" value="1">Confirm removal</button>
+              </form>
+            </details>
+          </article>
+        {% empty %}
+          <p class="muted">There are no gallery images yet.</p>
+        {% endfor %}
+      </div>
+    </section>
+    <script src="{% static "gallery-editor.js" %}?v=1" defer></script>
+  {% endif %}
+{% endblock %}

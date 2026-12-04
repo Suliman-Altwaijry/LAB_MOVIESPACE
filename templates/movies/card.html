@@ -1,0 +1,19 @@
+<article class="movie-card">
+  <a href="{{ movie.get_absolute_url }}">
+    <div class="movie-card-frame">
+      <img class="movie-card-art" src="{{ movie.featured_image.url }}" alt="" width="500" height="375" loading="lazy">
+      {% if movie.average_score is not None %}
+        <span class="card-score">
+          <span class="sr-only">Average review score</span>
+          {% include "shared/icon.html" with name="star" %}
+          {{ movie.average_score|floatformat:1 }}
+          <span class="sr-only">out of 5</span>
+        </span>
+      {% endif %}
+    </div>
+    <div class="card-copy">
+      <h3>{{ movie.title }}</h3>
+      <p class="card-meta"><span>{{ movie.release_year }}</span><span>{{ movie.get_category_display }}</span><span class="age">{{ movie.age_rating }}</span></p>
+    </div>
+  </a>
+</article>

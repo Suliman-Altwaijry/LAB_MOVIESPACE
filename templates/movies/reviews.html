@@ -1,0 +1,23 @@
+<div class="review-list{% if show_movie %} home-reviews{% endif %}">
+  {% for review in reviews %}
+    <article class="review">
+      <div class="review-header">
+        <div class="review-meta">
+          {% if show_movie %}<a class="text-link" href="{{ review.movie.get_absolute_url }}#reviews">{{ review.movie.title }}</a>{% endif %}
+          <span class="review-author">{{ review.name|default:"Anonymous" }}</span>
+          <span class="review-score">{% include "shared/icon.html" with name="star" %} <strong>{{ review.score }}/5</strong></span>
+          <time datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"M j, Y" }}</time>
+        </div>
+        {% if not show_movie %}
+          <a class="button danger-outline media-icon-button" href="{% url 'movies:review_delete' review.movie_id review.pk %}"
+             aria-label="Delete review by {{ review.name|default:'Anonymous' }}">
+            {% include "shared/icon.html" with name="trash-2" %}
+          </a>
+        {% endif %}
+      </div>
+      <p>{{ review.text }}</p>
+    </article>
+  {% empty %}
+    <p class="muted">There are no reviews yet.</p>
+  {% endfor %}
+</div>

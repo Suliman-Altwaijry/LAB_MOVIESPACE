@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block main_class %}home-page{% endblock %}
+{% block content %}
+  {% if spotlight %}
+    <section class="spotlight" aria-labelledby="spotlight-title">
+      <img class="spotlight-image" src="{{ spotlight.featured_image.url }}" alt="" fetchpriority="high">
+      <div class="wrap spotlight-inner">
+        <div class="spotlight-copy">
+          <h1 id="spotlight-title">{{ spotlight.title }}</h1>
+          <p class="spotlight-meta">
+            <span>{{ spotlight.release_year }}</span>
+            <span>{{ spotlight.get_category_display }}</span>
+            <span class="age">{{ spotlight.age_rating }}</span>
+            {% if spotlight.average_score is not None %}
+              <span class="spotlight-score">{% include "shared/icon.html" with name="star" %} {{ spotlight.average_score|floatformat:1 }} <span class="score-denominator">/ 5</span></span>
+            {% endif %}
+          </p>
+          <p class="spotlight-description">{{ spotlight.description|truncatewords:28 }}</p>
+          <div class="actions spotlight-actions">
+            <a class="button primary" href="{{ spotlight.get_absolute_url }}">View film</a>
+            <a class="button outline" href="{% url 'movies:list' %}">Browse movies</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  {% else %}
+    <div class="wrap section">
+      <div class="empty">
+        <h1>Discover movies</h1>
+        <p>Add a movie to start the catalog.</p>
+        <a class="button primary" href="{% url 'movies:add' %}">Add movie</a>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="wrap home-collection">
+    {% if recent %}
+      <section class="section" aria-labelledby="recent-title">
+        <div class="section-heading">
+          <h2 id="recent-title">More movies</h2>
+          <a class="button outline compact" href="{% url 'movies:list' %}">All movies</a>
+        </div>
+        <div class="movie-grid">
+          {% for movie in recent %}{% include "movies/card.html" %}{% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="section" aria-labelledby="actors-title">
+      <div class="section-heading">
+        <h2 id="actors-title">Top actors</h2>
+        <a class="button outline compact" href="{% url 'actors:list' %}">All actors</a>
+      </div>
+      <div class="actor-grid">
+        {% for actor in top_actors %}
+          {% include "actors/card.html" %}
+        {% empty %}
+          <p class="muted">No actors yet.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="latest-title">
+      <div class="section-heading"><h2 id="latest-title">Latest reviews</h2></div>
+      {% include "movies/reviews.html" with reviews=latest_reviews show_movie=True %}
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ kind }} | MovieSpace{% endblock %}
+{% block content %}
+  <p class="breadcrumb"><a href="{{ cancel_url }}">{{ name }}</a></p>
+  <div class="page-heading editor-title"><h1>Delete {{ kind }}</h1></div>
+  <div class="panel editor stack">
+    <h2 class="confirmation-heading">Delete “{{ name }}”?</h2>
+    <p>{{ description }}</p>
+    <form class="actions" method="post">
+      {% csrf_token %}
+      <button class="button danger" type="submit">Delete {{ kind }}</button>
+      <a class="button outline" href="{{ cancel_url }}">Cancel</a>
+    </form>
+  </div>
+{% endblock %}
