@@ -6,9 +6,10 @@
         <span class="card-score">
           <span class="sr-only">Average review score</span>
           {% include "shared/icon.html" with name="star" %}
-          {{ movie.average_score|floatformat:1 }}
-          <span class="sr-only">out of 5</span>
+          <span>{{ movie.average_score|floatformat:1 }}<span aria-hidden="true"> / 5</span><span class="sr-only"> out of 5</span></span>
         </span>
+      {% else %}
+        <span class="card-score card-unrated">Unrated</span>
       {% endif %}
     </div>
     <div class="card-copy">

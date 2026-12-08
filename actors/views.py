@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db.models import Avg, Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -14,7 +15,10 @@ def actor_list(request):
     actors = Actor.objects.annotate(movie_count=Count("movies")).order_by("name", "pk")
     if query:
         actors = actors.filter(name__icontains=query)
-    return render(request, "actors/list.html", {"actors": actors, "query": query})
+    page = Paginator(actors, 6).get_page(request.GET.get("page"))
+    return render(request, "actors/list.html", {
+        "actors": page.object_list, "query": query, "page": page,
+    })
 
 
 @require_safe

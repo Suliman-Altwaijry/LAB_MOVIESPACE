@@ -28,6 +28,7 @@
   {% if gallery_form %}
     <section class="section" id="gallery" aria-labelledby="gallery-title">
       <div class="section-heading"><h2 id="gallery-title" tabindex="-1">Edit gallery</h2></div>
+      {% include "shared/notices.html" with scope="gallery" %}
       <p class="muted gallery-status" role="status" data-gallery-status></p>
       <form class="panel editor stack" method="post" enctype="multipart/form-data" action="#gallery">
         {% csrf_token %}

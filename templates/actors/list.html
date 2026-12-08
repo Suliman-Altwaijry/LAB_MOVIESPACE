@@ -16,10 +16,11 @@
     </div>
   </form>
   {% if actors %}
-    <p class="result-count">{{ actors|length }} actor{{ actors|length|pluralize }}</p>
+    <p class="result-count">{{ page.paginator.count }} actor{{ page.paginator.count|pluralize }}</p>
     <div class="actor-grid collection-grid">
       {% for actor in actors %}{% include "actors/card.html" %}{% endfor %}
     </div>
+    {% include "shared/pagination.html" with label="Actors pagination" %}
   {% else %}
     <div class="empty">
       {% if query %}

@@ -50,5 +50,8 @@ class MovieFilters(forms.Form):
     q = forms.CharField(required=False, label="Title", widget=forms.TextInput(
         attrs={"type": "search", "placeholder": "Search by title", "maxlength": 180},
     ), max_length=180)
-    category = forms.ChoiceField(required=False, choices=[("", "All categories"), *Movie.Category.choices])
+    category = forms.MultipleChoiceField(
+        required=False, label="Categories", choices=Movie.Category.choices,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "category-options"}),
+    )
     age_rating = forms.ChoiceField(required=False, choices=[("", "All age ratings"), *Movie.AgeRating.choices])

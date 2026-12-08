@@ -1,6 +1,7 @@
 from unicodedata import combining, normalize
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.db.models import Avg, Count
@@ -35,13 +36,15 @@ def search_key(value):
 
 @require_safe
 def movie_list(request):
-    filters = MovieFilters(request.GET)
+    params = request.GET.copy()
+    params.setlist("category", [value for value in params.getlist("category") if value])
+    filters = MovieFilters(params)
     movies = Movie.objects.annotate(average_score=Avg("reviews__score")).order_by(
         "-release_year", "title", "pk"
     )
     if filters.is_valid():
-        if category := filters.cleaned_data["category"]:
-            movies = movies.filter(category=category)
+        if categories := filters.cleaned_data["category"]:
+            movies = movies.filter(category__in=categories)
         if age_rating := filters.cleaned_data["age_rating"]:
             movies = movies.filter(age_rating=age_rating)
         if title := search_key(filters.cleaned_data["q"]):
@@ -52,7 +55,10 @@ def movie_list(request):
             movies = movies.filter(pk__in=matches)
     else:
         movies = movies.none()
-    return render(request, "movies/list.html", {"movies": movies, "filters": filters})
+    page = Paginator(movies, 6).get_page(request.GET.get("page"))
+    return render(request, "movies/list.html", {
+        "movies": page.object_list, "filters": filters, "page": page,
+    })
 
 
 @require_http_methods(["GET", "POST"])
@@ -65,7 +71,7 @@ def movie_detail(request, pk):
             review = form.save(commit=False)
             review.movie = movie
             review.save()
-            messages.success(request, "Your review was posted.")
+            messages.success(request, "Your review was posted.", extra_tags="reviews")
             return redirect(f"{movie.get_absolute_url()}#reviews")
     trailer_id = TRAILER_IDS.get((movie.title, movie.release_year))
     return render(request, "movies/detail.html", {
@@ -84,7 +90,7 @@ def review_delete(request, pk, review_pk):
     return_url = f"{review.movie.get_absolute_url()}#reviews"
     if request.method == "POST":
         review.delete()
-        messages.success(request, "Review deleted.")
+        messages.success(request, "Review deleted.", extra_tags="reviews")
         return redirect(return_url)
     return render(request, "shared/delete.html", {
         "kind": "review",
@@ -117,7 +123,7 @@ def movie_form(request, movie):
                 image = gallery_form.save(commit=False)
                 image.movie = movie
                 image.save()
-                messages.success(request, "Gallery image added.")
+                messages.success(request, "Gallery image added.", extra_tags="gallery")
                 return redirect(f"{request.path}#gallery")
         else:
             form = MovieForm(
@@ -149,7 +155,7 @@ def gallery_remove(request, pk, image_pk):
     if request.POST.get("confirmed") != "1":
         return HttpResponseBadRequest("Confirm removal from the gallery editor.")
     image.delete()
-    messages.success(request, "Gallery image removed.")
+    messages.success(request, "Gallery image removed.", extra_tags="gallery")
     return redirect(f"{reverse('movies:edit', args=[pk])}#gallery")
 
 

@@ -1,0 +1,7 @@
+{% for message in messages %}
+  {% if scope and message.extra_tags == scope or not scope and not message.extra_tags %}
+    <div class="notices{% if notice_class %} {{ notice_class }}{% endif %}" role="status">
+      <p>{% include "shared/icon.html" with name="check" %} {{ message }}</p>
+    </div>
+  {% endif %}
+{% endfor %}

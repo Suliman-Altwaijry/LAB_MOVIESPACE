@@ -1,0 +1,15 @@
+{% if page.has_other_pages %}
+  <nav class="pagination" aria-label="{{ label }}">
+    {% if page.has_previous %}
+      <a class="button outline compact" href="{% querystring page=page.previous_page_number %}">
+        {% include "shared/icon.html" with name="chevron-left" %} Previous
+      </a>
+    {% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+      <a class="button outline compact" href="{% querystring page=page.next_page_number %}">
+        Next {% include "shared/icon.html" with name="chevron-right" %}
+      </a>
+    {% endif %}
+  </nav>
+{% endif %}

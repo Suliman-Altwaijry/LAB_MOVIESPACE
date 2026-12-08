@@ -51,13 +51,63 @@ class CatalogTests(TestCase):
             self.assertNotContains(response, self.other_movie.title)
         self.assertContains(self.client.get(url, {"q": "NIGH"}), 'value="NIGH"')
         response = self.client.get(url, {"q": "NIGH", "category": "horror", "age_rating": "16+"})
-        self.assertContains(response, '<option value="horror" selected>', html=False)
+        self.assertContains(response, 'id="id_category_5" checked')
+        self.assertEqual(response.context["filters"]["category"].value(), ["horror"])
         self.assertContains(response, '<option value="16+" selected>', html=False)
         self.assertContains(self.client.get(url), self.other_movie.title)
         self.assertContains(self.client.get(url, {"q": "missing"}), "No matching movies")
         actors_list = reverse("actors:list")
         self.assertContains(self.client.get(actors_list, {"q": "a NaSS"}), self.actor.name)
         self.assertContains(self.client.get(actors_list, {"q": "missing"}), "No matching actors")
+
+    def test_catalog_pages_keep_search_and_category_filters(self):
+        for index in range(7):
+            Movie.objects.create(
+                title=f"Harbor {index}", category="horror" if index % 2 else "action",
+                age_rating="PG", release_year=2020, featured_image="harbor.png",
+            )
+            Actor.objects.create(name=f"Harbor Actor {index}", bio="Bio")
+        Movie.objects.create(
+            title="Harbor Drama", category="drama", age_rating="PG",
+            release_year=2020, featured_image="drama.png",
+        )
+        Movie.objects.create(
+            title="Harbor After Dark", category="horror", age_rating="R",
+            release_year=2020, featured_image="night.png",
+        )
+
+        for collection, criteria, first_name, last_name in (
+            ("movies", {"q": "Harbor", "category": ["horror", "action"], "age_rating": "PG"}, "Harbor 0", "Harbor 6"),
+            ("actors", {"q": "Harbor"}, "Harbor Actor 0", "Harbor Actor 6"),
+        ):
+            url = reverse(f"{collection}:list")
+            first = self.client.get(url, criteria)
+            last = self.client.get(url, {**criteria, "page": 2})
+            self.assertEqual(len(first.context[collection]), 6)
+            self.assertEqual(len(last.context[collection]), 1)
+            self.assertEqual(first.context["page"].paginator.count, 7)
+            self.assertContains(first, first_name)
+            self.assertNotContains(first, last_name)
+            self.assertContains(last, last_name)
+            self.assertNotContains(last, first_name)
+            self.assertContains(first, "q=Harbor")
+            self.assertContains(first, "page=2")
+            self.assertContains(last, "page=1")
+            if collection == "movies":
+                self.assertContains(first, "category=horror&amp;category=action")
+                self.assertContains(first, "age_rating=PG")
+                self.assertEqual(first.context["filters"]["category"].value(), ["horror", "action"])
+
+    def test_average_rating_uses_reviews_on_details_and_cards(self):
+        self.assertContains(self.client.get(self.movie.get_absolute_url()), "Unrated")
+        self.assertContains(self.client.get(reverse("movies:list")), "Unrated")
+        Review.objects.create(movie=self.movie, text="Good", score=4)
+        Review.objects.create(movie=self.movie, text="Excellent", score=5)
+
+        for url in (self.movie.get_absolute_url(), reverse("movies:list"), self.actor.get_absolute_url()):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), "4.5")
+        self.assertContains(self.client.get(reverse("movies:list")), 'aria-hidden="true"> / 5')
 
     def test_home_orders_new_releases_and_cast_links_go_both_ways(self):
         newest = Movie.objects.create(
@@ -76,14 +126,12 @@ class CatalogTests(TestCase):
         invalid = self.client.post(url, {"text": "Bad score", "score": 6})
         self.assertContains(invalid, "Select a valid choice")
         self.assertFalse(Review.objects.exists())
-        self.assertRedirects(
-            self.client.post(url, {"name": "Sam Rivera", "text": "A strong ending.", "score": 5}),
-            f"{url}#reviews",
-        )
+        detail = self.client.post(url, {"name": "Sam Rivera", "text": "A strong ending.", "score": 5}, follow=True)
+        self.assertRedirects(detail, f"{url}#reviews")
         review = Review.objects.get(movie=self.movie)
         delete_url = reverse("movies:review_delete", args=[self.movie.pk, review.pk])
-        detail = self.client.get(url)
         self.assertContains(detail, "A strong ending.")
+        self.assertContains(detail, "Your review was posted.", count=1)
         self.assertContains(detail, 'aria-label="Delete review by Sam Rivera"')
         self.assertContains(detail, delete_url)
         self.assertContains(self.client.get(reverse("home")), "Sam Rivera")
@@ -94,7 +142,9 @@ class CatalogTests(TestCase):
         self.assertTrue(Review.objects.filter(pk=review.pk).exists())
         wrong_movie = reverse("movies:review_delete", args=[self.other_movie.pk, review.pk])
         self.assertEqual(self.client.post(wrong_movie).status_code, 404)
-        self.assertRedirects(self.client.post(delete_url), f"{url}#reviews")
+        deleted = self.client.post(delete_url, follow=True)
+        self.assertRedirects(deleted, f"{url}#reviews")
+        self.assertContains(deleted, "Review deleted.", count=1)
         self.assertFalse(Review.objects.filter(pk=review.pk).exists())
 
         Review.objects.create(movie=self.movie, text="An older review.", score=4)
@@ -103,7 +153,8 @@ class CatalogTests(TestCase):
     def test_create_edit_and_delete_movie_and_actor(self):
         actors_list = reverse("actors:list")
         actor_fields = {"name": "New Actor", "bio": "Profile", "avatar": picture("old-avatar")}
-        self.assertEqual(self.client.post(reverse("actors:add"), actor_fields).status_code, 302)
+        added = self.client.post(reverse("actors:add"), actor_fields, follow=True)
+        self.assertContains(added, "Actor added.", count=1)
         actor = Actor.objects.get(name="New Actor")
         old_avatar = actor.avatar.name
         edit_actor = reverse("actors:edit", args=[actor.pk])
@@ -118,21 +169,23 @@ class CatalogTests(TestCase):
             "title": "New Film", "directors": "First Director", "description": "Plot", "release_year": 2025, "category": "action",
             "age_rating": "PG", "cast": [actor.pk], "featured_image": picture("original"),
         }
-        self.assertEqual(self.client.post(reverse("movies:add"), data).status_code, 302)
+        added = self.client.post(reverse("movies:add"), data, follow=True)
+        self.assertContains(added, "Movie added.", count=1)
         movie = Movie.objects.get(title="New Film")
         self.assertTrue(movie.cast.filter(pk=actor.pk).exists())
         self.assertContains(self.client.get(movie.get_absolute_url()), "Directed by First Director")
         original = movie.featured_image.name
         edit_movie = reverse("movies:edit", args=[movie.pk])
         clean_data = {key: value for key, value in data.items() if key != "featured_image"}
-        self.assertRedirects(
-            self.client.post(edit_movie, {**clean_data, "title": "Edited Film", "directors": "Second Director"}),
-            movie.get_absolute_url(),
+        edited = self.client.post(
+            edit_movie, {**clean_data, "title": "Edited Film", "directors": "Second Director"}, follow=True,
         )
+        self.assertRedirects(edited, movie.get_absolute_url())
         movie.refresh_from_db()
         self.assertEqual(movie.featured_image.name, original)
         self.assertEqual(movie.title, "Edited Film")
-        self.assertContains(self.client.get(movie.get_absolute_url()), "Directed by Second Director")
+        self.assertContains(edited, "Directed by Second Director")
+        self.assertContains(edited, "Movie updated.", count=1)
         self.assertRedirects(
             self.client.post(edit_movie, {**clean_data, "featured_image": picture("replacement")}),
             movie.get_absolute_url(),
@@ -149,7 +202,9 @@ class CatalogTests(TestCase):
             self.assertContains(confirmation, record.get_absolute_url())
             self.assertContains(confirmation, 'aria-label="Main"')
             self.assertContains(confirmation, "<footer")
-            self.assertRedirects(self.client.post(delete_url), list_url)
+            deleted = self.client.post(delete_url, follow=True)
+            self.assertRedirects(deleted, list_url)
+            self.assertContains(deleted, f"{type(record).__name__} deleted.", count=1)
             self.assertEqual(self.client.get(record.get_absolute_url()).status_code, 404)
         self.assertFalse(movie.cast.exists())
 
@@ -160,8 +215,9 @@ class CatalogTests(TestCase):
         response = self.client.post(edit_url, {"action": "gallery", "image": invalid})
         self.assertContains(response, "Upload a valid image")
         for name in ("first", "second"):
-            response = self.client.post(edit_url, {"action": "gallery", "image": picture(name)})
+            response = self.client.post(edit_url, {"action": "gallery", "image": picture(name)}, follow=True)
             self.assertRedirects(response, f"{edit_url}#gallery")
+            self.assertContains(response, "Gallery image added.", count=1)
         first, second = self.movie.gallery.all()
         detail = self.movie.get_absolute_url()
         self.assertContains(self.client.get(detail), first.image.url)
@@ -173,9 +229,9 @@ class CatalogTests(TestCase):
         self.assertEqual(Client(enforce_csrf_checks=True).post(remove_url).status_code, 403)
         self.assertEqual(self.client.post(remove_url).status_code, 400)
         self.assertTrue(self.movie.gallery.filter(pk=first.pk).exists())
-        self.assertRedirects(
-            self.client.post(remove_url, {"confirmed": "1"}), f"{edit_url}#gallery"
-        )
+        removed = self.client.post(remove_url, {"confirmed": "1"}, follow=True)
+        self.assertRedirects(removed, f"{edit_url}#gallery")
+        self.assertContains(removed, "Gallery image removed.", count=1)
         self.assertFalse(self.movie.gallery.filter(pk=first.pk).exists())
         self.assertContains(self.client.get(detail), second.image.url)
 

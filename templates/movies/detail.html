@@ -12,6 +12,8 @@
       {% endif %}
       {% if movie.average_score is not None %}
         <p class="detail-score">{% include "shared/icon.html" with name="star" %} {{ movie.average_score|floatformat:1 }} / 5 <span class="muted">average review score</span></p>
+      {% else %}
+        <p class="detail-score muted">Unrated</p>
       {% endif %}
       <p class="description">{{ movie.description }}</p>
       {% if trailer_id or movie.trailer %}
@@ -124,6 +126,7 @@
 
   <section class="section" aria-labelledby="reviews">
     <div class="section-heading"><h2 id="reviews">Reviews</h2></div>
+    {% include "shared/notices.html" with scope="reviews" %}
     <div class="review-layout">
       {% include "movies/reviews.html" with reviews=movie.reviews.all %}
       <form class="panel stack" method="post" action="{{ movie.get_absolute_url }}#review-form" id="review-form">
