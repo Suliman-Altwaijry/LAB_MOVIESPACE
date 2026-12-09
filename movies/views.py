@@ -1,6 +1,8 @@
 from unicodedata import combining, normalize
 
 from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import HttpResponseBadRequest
@@ -9,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe, require_http_methods
 
+from accounts.permissions import admin_required
 from actors.models import Actor
 
 from .catalog_data import TRAILER_DESCRIPTIONS, TRAILER_IDS, TRAILER_STARTS
@@ -26,7 +29,7 @@ def home(request):
         "spotlight": recent[0] if recent else None,
         "recent": recent[1:],
         "top_actors": Actor.objects.annotate(movie_count=Count("movies")).order_by("-movie_count", "name", "pk")[:4],
-        "latest_reviews": Review.objects.select_related("movie")[:3],
+        "latest_reviews": Review.objects.select_related("movie", "user")[:3],
     })
 
 
@@ -65,11 +68,20 @@ def movie_list(request):
 def movie_detail(request, pk):
     movie = get_object_or_404(Movie.objects.annotate(average_score=Avg("reviews__score")), pk=pk)
     form = ReviewForm()
+    already_reviewed = (
+        request.user.is_authenticated and movie.reviews.filter(user=request.user).exists()
+    )
     if request.method == "POST":
+        if not request.user.is_authenticated:
+            return redirect_to_login(f"{movie.get_absolute_url()}#reviews")
+        if already_reviewed:
+            messages.success(request, "You have already reviewed this movie.", extra_tags="reviews")
+            return redirect(f"{movie.get_absolute_url()}#reviews")
         form = ReviewForm(request.POST)
         if form.is_valid():
             review = form.save(commit=False)
             review.movie = movie
+            review.user = request.user
             review.save()
             messages.success(request, "Your review was posted.", extra_tags="reviews")
             return redirect(f"{movie.get_absolute_url()}#reviews")
@@ -80,13 +92,19 @@ def movie_detail(request, pk):
         "trailer_id": trailer_id,
         "trailer_start": TRAILER_STARTS.get(trailer_id, 0),
         "trailer_description": TRAILER_DESCRIPTIONS.get(trailer_id),
+        "reviews": movie.reviews.select_related("user"),
         "review_form": form,
+        "already_reviewed": already_reviewed,
     })
 
 
 @require_http_methods(["GET", "POST"])
 def review_delete(request, pk, review_pk):
-    review = get_object_or_404(Review.objects.select_related("movie"), movie_id=pk, pk=review_pk)
+    review = get_object_or_404(Review.objects.select_related("movie", "user"), movie_id=pk, pk=review_pk)
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not review.can_delete(request.user):
+        raise PermissionDenied
     return_url = f"{review.movie.get_absolute_url()}#reviews"
     if request.method == "POST":
         review.delete()
@@ -94,17 +112,19 @@ def review_delete(request, pk, review_pk):
         return redirect(return_url)
     return render(request, "shared/delete.html", {
         "kind": "review",
-        "name": f"{review.name or 'Anonymous'}’s review",
+        "name": f"{review.author}’s review",
         "cancel_url": return_url,
         "description": f"This removes the review from {review.movie.title}.",
     })
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def movie_add(request):
     return movie_form(request, Movie())
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def movie_edit(request, pk):
     return movie_form(request, get_object_or_404(Movie, pk=pk))
@@ -148,6 +168,7 @@ def movie_form(request, movie):
     })
 
 
+@admin_required
 @require_POST
 def gallery_remove(request, pk, image_pk):
     movie = get_object_or_404(Movie, pk=pk)
@@ -159,6 +180,7 @@ def gallery_remove(request, pk, image_pk):
     return redirect(f"{reverse('movies:edit', args=[pk])}#gallery")
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def movie_delete(request, pk):
     movie = get_object_or_404(Movie, pk=pk)

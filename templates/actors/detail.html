@@ -7,10 +7,12 @@
     <div class="detail-copy">
       <h1>{{ actor.name }}</h1>
       <p class="description">{{ actor.bio }}</p>
+      {% if user.is_staff %}
       <div class="actions">
         <a class="button outline" href="{% url 'actors:edit' actor.pk %}">{% include "shared/icon.html" with name="pencil" %} Edit actor</a>
         <a class="button danger-outline" href="{% url 'actors:delete' actor.pk %}">{% include "shared/icon.html" with name="trash-2" %} Delete actor</a>
       </div>
+      {% endif %}
     </div>
   </div>
   <section class="section" aria-labelledby="filmography">

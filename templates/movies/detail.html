@@ -21,10 +21,12 @@
           <a class="button primary" href="#trailer">{% include "shared/icon.html" with name="film" %} Watch trailer</a>
       </div>
       {% endif %}
+      {% if user.is_staff %}
       <div class="film-management">
         <a class="text-link" href="{% url 'movies:edit' movie.pk %}">Edit movie</a>
         <a class="text-link danger-link" href="{% url 'movies:delete' movie.pk %}">Delete movie</a>
       </div>
+      {% endif %}
     </div>
     <img class="featured-art" src="{{ movie.featured_image.url }}" width="1280" height="720" alt="Featured image for {{ movie.title }}">
   </div>
@@ -128,7 +130,22 @@
     <div class="section-heading"><h2 id="reviews">Reviews</h2></div>
     {% include "shared/notices.html" with scope="reviews" %}
     <div class="review-layout">
-      {% include "movies/reviews.html" with reviews=movie.reviews.all %}
+      {% include "movies/reviews.html" with reviews=reviews %}
+      {% if not user.is_authenticated %}
+        <div class="panel stack review-prompt" id="review-form">
+          <h3>Want to share your opinion?</h3>
+          <p class="muted">Sign up or log in to write a review and rate this movie.</p>
+          <div class="actions">
+            <a class="button primary" href="{% url 'accounts:signup' %}?next={{ movie.get_absolute_url|urlencode }}%23reviews">Sign up</a>
+            <a class="button outline" href="{% url 'accounts:login' %}?next={{ movie.get_absolute_url|urlencode }}%23reviews">Log in</a>
+          </div>
+        </div>
+      {% elif already_reviewed %}
+        <div class="panel stack review-prompt" id="review-form">
+          <h3>Thanks for your review</h3>
+          <p class="muted">You have already reviewed this movie.</p>
+        </div>
+      {% else %}
       <form class="panel stack" method="post" action="{{ movie.get_absolute_url }}#review-form" id="review-form">
         <h3>Write a review</h3>
         {% csrf_token %}
@@ -136,6 +153,7 @@
         {% for field in review_form %}{% include "shared/field.html" %}{% endfor %}
         <div><button class="button primary" type="submit">{% include "shared/icon.html" with name="message-square" %} Post review</button></div>
       </form>
+      {% endif %}
     </div>
   </section>
 <script type="module" src="{% static "movie-detail.js" %}?v=7"></script>

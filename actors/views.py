@@ -5,6 +5,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_safe, require_http_methods
 
+from accounts.permissions import admin_required
+
 from .forms import ActorForm
 from .models import Actor
 
@@ -30,11 +32,13 @@ def actor_detail(request, pk):
     return render(request, "actors/detail.html", {"actor": actor, "movies": movies})
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def actor_add(request):
     return actor_form(request, Actor())
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def actor_edit(request, pk):
     return actor_form(request, get_object_or_404(Actor, pk=pk))
@@ -59,6 +63,7 @@ def actor_form(request, actor):
     })
 
 
+@admin_required
 @require_http_methods(["GET", "POST"])
 def actor_delete(request, pk):
     actor = get_object_or_404(Actor, pk=pk)

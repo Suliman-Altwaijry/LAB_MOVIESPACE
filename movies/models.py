@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.urls import reverse
@@ -54,6 +55,10 @@ class Review(models.Model):
         FIVE = 5, "5"
 
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name="reviews")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews", null=True, blank=True
+    )
+    # Display name kept only for reviews posted before accounts existed.
     name = models.CharField(max_length=100, blank=True)
     text = models.TextField()
     score = models.PositiveSmallIntegerField(choices=Score.choices)
@@ -66,7 +71,17 @@ class Review(models.Model):
                 condition=models.Q(score__range=(1, 5)),
                 name="review_score_between_1_and_5",
             ),
+            models.UniqueConstraint(fields=["movie", "user"], name="one_review_per_user_per_movie"),
         ]
+
+    @property
+    def author(self):
+        if self.user_id:
+            return self.user.username
+        return self.name or "Anonymous"
+
+    def can_delete(self, user):
+        return user.is_authenticated and (user.is_staff or user.pk == self.user_id)
 
 
 class MovieImage(models.Model):

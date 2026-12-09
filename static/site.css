@@ -731,3 +731,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .masthead nav { justify-self: stretch; gap: .8rem; }
   .masthead nav a { padding-inline: .2rem; }
 }
+
+/* Accounts */
+.masthead-end { justify-self: end; display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.account-links { display: flex; align-items: center; gap: .5rem; }
+.account-links form { display: contents; }
+.account-name { color: var(--muted); font-size: .9rem; font-weight: 550; white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+.auth-form { max-width: 30rem; }
+.review-prompt { align-content: start; }
+@media (max-width: 45rem) {
+  .masthead-end { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
+  .masthead-end .quick-search { flex: 1; width: auto; }
+}

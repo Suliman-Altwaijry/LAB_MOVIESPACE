@@ -27,8 +27,12 @@
     <div class="wrap section">
       <div class="empty">
         <h1>Discover movies</h1>
+        {% if user.is_staff %}
         <p>Add a movie to start the catalog.</p>
         <a class="button primary" href="{% url 'movies:add' %}">Add movie</a>
+        {% else %}
+        <p>The catalog is empty for now. Check back soon.</p>
+        {% endif %}
       </div>
     </div>
   {% endif %}

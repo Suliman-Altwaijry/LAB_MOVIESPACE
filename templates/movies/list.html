@@ -3,7 +3,7 @@
 {% block content %}
   <div class="page-heading">
     <h1>All movies</h1>
-    <a class="button primary" href="{% url 'movies:add' %}">{% include "shared/icon.html" with name="plus" %} Add movie</a>
+    {% if user.is_staff %}<a class="button primary" href="{% url 'movies:add' %}">{% include "shared/icon.html" with name="plus" %} Add movie</a>{% endif %}
   </div>
   <form class="filters movie-filters" method="get" role="search" aria-label="Find movies">
     {% include "shared/field.html" with field=filters.q %}

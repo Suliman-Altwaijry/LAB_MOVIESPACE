@@ -30,10 +30,9 @@ class MovieForm(forms.ModelForm):
 class ReviewForm(forms.ModelForm):
     class Meta:
         model = Review
-        fields = ("name", "score", "text")
-        labels = {"name": "Your name", "score": "Score out of 5", "text": "Your review"}
+        fields = ("score", "text")
+        labels = {"score": "Score out of 5", "text": "Your review"}
         widgets = {
-            "name": forms.TextInput(attrs={"autocomplete": "nickname"}),
             "text": forms.Textarea(attrs={"rows": 4}),
         }
 

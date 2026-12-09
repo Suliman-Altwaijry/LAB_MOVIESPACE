@@ -1,6 +1,7 @@
 from io import BytesIO
 from tempfile import TemporaryDirectory
 
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -31,6 +32,9 @@ class CatalogTests(TestCase):
         )
         cls.movie.cast.add(cls.actor)
         cls.other_movie.cast.add(cls.actor)
+        cls.admin = User.objects.create_user("admin", password="pass-12345", is_staff=True)
+        cls.member = User.objects.create_user("sam", password="pass-12345")
+        cls.other_member = User.objects.create_user("lina", password="pass-12345")
 
     def setUp(self):
         media = TemporaryDirectory()
@@ -38,6 +42,7 @@ class CatalogTests(TestCase):
         config = override_settings(MEDIA_ROOT=media.name)
         config.enable()
         self.addCleanup(config.disable)
+        self.client.force_login(self.admin)
 
     def test_case_insensitive_search_combines_filters_and_keeps_selection(self):
         url = reverse("movies:list")
@@ -123,18 +128,20 @@ class CatalogTests(TestCase):
 
     def test_review_validates_score_and_appears_in_both_places(self):
         url = self.movie.get_absolute_url()
+        self.client.force_login(self.member)
         invalid = self.client.post(url, {"text": "Bad score", "score": 6})
         self.assertContains(invalid, "Select a valid choice")
         self.assertFalse(Review.objects.exists())
-        detail = self.client.post(url, {"name": "Sam Rivera", "text": "A strong ending.", "score": 5}, follow=True)
+        detail = self.client.post(url, {"text": "A strong ending.", "score": 5}, follow=True)
         self.assertRedirects(detail, f"{url}#reviews")
         review = Review.objects.get(movie=self.movie)
+        self.assertEqual(review.user, self.member)
         delete_url = reverse("movies:review_delete", args=[self.movie.pk, review.pk])
         self.assertContains(detail, "A strong ending.")
         self.assertContains(detail, "Your review was posted.", count=1)
-        self.assertContains(detail, 'aria-label="Delete review by Sam Rivera"')
+        self.assertContains(detail, 'aria-label="Delete review by sam"')
         self.assertContains(detail, delete_url)
-        self.assertContains(self.client.get(reverse("home")), "Sam Rivera")
+        self.assertContains(self.client.get(reverse("home")), "sam")
         self.assertNotContains(self.client.get(self.other_movie.get_absolute_url()), "A strong ending.")
 
         confirmation = self.client.get(delete_url)
@@ -149,6 +156,97 @@ class CatalogTests(TestCase):
 
         Review.objects.create(movie=self.movie, text="An older review.", score=4)
         self.assertContains(self.client.get(url), "Anonymous")
+
+    def test_guests_must_sign_up_to_review(self):
+        self.client.logout()
+        url = self.movie.get_absolute_url()
+        page = self.client.get(url)
+        self.assertContains(page, "Want to share your opinion?")
+        self.assertContains(page, reverse("accounts:signup"))
+        self.assertNotContains(page, "Post review")
+        response = self.client.post(url, {"text": "Sneaky", "score": 5})
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next={url}%23reviews", fetch_redirect_response=False)
+        self.assertFalse(Review.objects.exists())
+
+        Review.objects.create(movie=self.movie, user=self.member, text="Visible to all", score=4)
+        page = self.client.get(url)
+        self.assertContains(page, "Visible to all")
+        self.assertContains(page, "4.0")
+
+    def test_one_review_per_user_per_movie(self):
+        self.client.force_login(self.member)
+        url = self.movie.get_absolute_url()
+        self.client.post(url, {"text": "First", "score": 4})
+        self.assertNotContains(self.client.get(url), "Post review")
+        response = self.client.post(url, {"text": "Second", "score": 2}, follow=True)
+        self.assertContains(response, "already reviewed")
+        self.assertEqual(Review.objects.filter(movie=self.movie, user=self.member).count(), 1)
+
+    def test_only_author_or_admin_can_delete_review(self):
+        review = Review.objects.create(movie=self.movie, user=self.member, text="Mine", score=3)
+        delete_url = reverse("movies:review_delete", args=[self.movie.pk, review.pk])
+        url = self.movie.get_absolute_url()
+
+        self.client.logout()
+        self.assertNotContains(self.client.get(url), delete_url)
+        self.assertEqual(self.client.post(delete_url).status_code, 302)
+        self.client.force_login(self.other_member)
+        self.assertNotContains(self.client.get(url), delete_url)
+        self.assertEqual(self.client.post(delete_url).status_code, 403)
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+
+        self.client.force_login(self.member)
+        self.assertContains(self.client.get(url), delete_url)
+        self.client.post(delete_url)
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+
+        review = Review.objects.create(movie=self.movie, user=self.member, text="Again", score=3)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("movies:review_delete", args=[self.movie.pk, review.pk]))
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+
+    def test_only_admins_manage_movies_and_actors(self):
+        image = self.movie.gallery.create(image="movies/gallery/still.webp")
+        protected = [
+            reverse("movies:add"),
+            reverse("movies:edit", args=[self.movie.pk]),
+            reverse("movies:delete", args=[self.movie.pk]),
+            reverse("actors:add"),
+            reverse("actors:edit", args=[self.actor.pk]),
+            reverse("actors:delete", args=[self.actor.pk]),
+        ]
+        remove_url = reverse("movies:gallery_remove", args=[self.movie.pk, image.pk])
+
+        self.client.logout()
+        for url in protected:
+            with self.subTest(guest=url):
+                response = self.client.get(url)
+                self.assertRedirects(response, f"{reverse('accounts:login')}?next={url}", fetch_redirect_response=False)
+        self.assertEqual(self.client.post(reverse("movies:delete", args=[self.movie.pk])).status_code, 302)
+
+        self.client.force_login(self.member)
+        for url in protected:
+            with self.subTest(member=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(self.client.post(remove_url, {"confirmed": "1"}).status_code, 403)
+        self.assertTrue(Movie.objects.filter(pk=self.movie.pk).exists())
+        self.assertTrue(Actor.objects.filter(pk=self.actor.pk).exists())
+        self.assertTrue(self.movie.gallery.filter(pk=image.pk).exists())
+        for page in (reverse("movies:list"), self.movie.get_absolute_url(), reverse("actors:list"), self.actor.get_absolute_url()):
+            with self.subTest(page=page):
+                body = self.client.get(page).content.decode()
+                self.assertNotIn("Add movie", body)
+                self.assertNotIn("Add actor", body)
+                self.assertNotIn("Edit movie", body)
+                self.assertNotIn("Edit actor", body)
+
+        self.client.force_login(self.admin)
+        for url in protected:
+            with self.subTest(admin=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertContains(self.client.get(reverse("movies:list")), "Add movie")
+        self.assertContains(self.client.get(self.movie.get_absolute_url()), "Edit movie")
 
     def test_create_edit_and_delete_movie_and_actor(self):
         actors_list = reverse("actors:list")
