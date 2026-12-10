@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Movie, MovieImage, Review
+from .models import Bookmark, Movie, MovieImage, Review
 
 
 class MovieImageInline(admin.TabularInline):
@@ -19,3 +19,9 @@ class MovieAdmin(admin.ModelAdmin):
 class ReviewAdmin(admin.ModelAdmin):
     list_display = ("movie", "user", "score", "created_at")
     list_select_related = ("movie", "user")
+
+
+@admin.register(Bookmark)
+class BookmarkAdmin(admin.ModelAdmin):
+    list_display = ("user", "movie", "created_at")
+    list_select_related = ("user", "movie")

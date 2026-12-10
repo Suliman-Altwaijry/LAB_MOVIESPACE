@@ -91,3 +91,18 @@ class MovieImage(models.Model):
 
     class Meta:
         ordering = ("pk",)
+
+
+class Bookmark(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bookmarks")
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name="bookmarks")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(fields=["user", "movie"], name="one_bookmark_per_user_per_movie"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} → {self.movie}"

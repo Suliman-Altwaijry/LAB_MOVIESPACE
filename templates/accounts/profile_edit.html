@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Edit profile | MovieSpace{% endblock %}
+{% block content %}
+  <p class="breadcrumb"><a href="{{ profile.get_absolute_url }}">{{ user.username }}</a><span aria-hidden="true">/</span>Edit profile</p>
+  <div class="page-heading editor-title"><h1>Edit profile</h1></div>
+  <form class="panel editor stack" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ user_form.non_field_errors }}
+    {{ profile_form.non_field_errors }}
+    {% for field in user_form %}{% include "shared/field.html" %}{% endfor %}
+    {% if profile.avatar %}
+      <div class="current-art">
+        <img src="{{ profile.avatar.url }}" alt="" width="84" height="84">
+        <p class="help">Current profile photo. Upload a file below to replace it.</p>
+      </div>
+    {% endif %}
+    {% for field in profile_form %}{% include "shared/field.html" %}{% endfor %}
+    <div class="actions">
+      <button class="button primary" type="submit">Save changes</button>
+      <a class="button outline" href="{{ profile.get_absolute_url }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

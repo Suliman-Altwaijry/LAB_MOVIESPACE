@@ -11,7 +11,7 @@
   <link rel="preload" href="{% static 'fonts/bodoni-moda.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{% static 'fonts/instrument-sans.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'vendor/open-props-easings.css' %}">
-  <link rel="stylesheet" href="{% static 'site.css' %}?v=12">
+  <link rel="stylesheet" href="{% static 'site.css' %}?v=15">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -36,7 +36,7 @@
       {% endif %}
       <div class="account-links">
         {% if user.is_authenticated %}
-          <span class="account-name">{{ user.username }}</span>
+          <a class="account-name" href="{% url 'accounts:profile' user.username %}"><img src="{{ user.profile.avatar_url }}" alt="" width="28" height="28"><span class="account-label">{{ user.username }}</span></a>
           <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
             <button class="button outline compact" type="submit">Log out</button>

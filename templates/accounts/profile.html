@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ owner.username }} | MovieSpace{% endblock %}
+{% block content %}
+  <div class="actor-detail profile-detail">
+    <img class="portrait" src="{{ profile.avatar_url }}" alt="{% if profile.avatar %}Photo of {{ owner.username }}{% else %}Placeholder profile photo{% endif %}">
+    <div class="detail-copy">
+      <h1>{{ owner.username }}</h1>
+      {% if owner.get_full_name %}<p class="profile-name">{{ owner.get_full_name }}</p>{% endif %}
+      <dl class="profile-facts">
+        {% if profile.city %}<div><dt>City</dt><dd>{{ profile.city }}</dd></div>{% endif %}
+        {% if profile.age is not None %}<div><dt>Age</dt><dd>{{ profile.age }}</dd></div>{% endif %}
+        {% if profile.favorite_category %}<div><dt>Favorite genre</dt><dd>{{ profile.get_favorite_category_display }}</dd></div>{% endif %}
+        {% if profile.website %}<div><dt>Website</dt><dd><a class="text-link" href="{{ profile.website }}" rel="nofollow noopener" target="_blank">{{ profile.website }}</a></dd></div>{% endif %}
+        <div><dt>Member since</dt><dd>{{ owner.date_joined|date:"M Y" }}</dd></div>
+      </dl>
+      {% if profile.bio %}<p class="description">{{ profile.bio|linebreaksbr }}</p>{% endif %}
+      {% if is_owner %}
+      <div class="actions">
+        <a class="button outline" href="{% url 'accounts:profile_edit' %}">{% include "shared/icon.html" with name="pencil" %} Edit profile</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if is_owner %}
+  <section class="section" aria-labelledby="bookmarks">
+    <div class="section-heading"><h2 id="bookmarks">My bookmarks</h2></div>
+    <div class="movie-grid">
+      {% for bookmark in bookmarks %}{% include "movies/card.html" with movie=bookmark.movie %}{% empty %}<p class="muted">You haven't bookmarked any movies yet.</p>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="section" aria-labelledby="user-reviews">
+    <div class="section-heading"><h2 id="user-reviews">Reviews</h2></div>
+    {% include "movies/reviews.html" with reviews=reviews show_movie=True %}
+  </section>
+{% endblock %}

@@ -1,6 +1,7 @@
 from unicodedata import combining, normalize
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -16,7 +17,7 @@ from actors.models import Actor
 
 from .catalog_data import TRAILER_DESCRIPTIONS, TRAILER_IDS, TRAILER_STARTS
 from .forms import GalleryImageForm, MovieFilters, MovieForm, ReviewForm
-from .models import Movie, Review
+from .models import Bookmark, Movie, Review
 
 
 @require_safe
@@ -95,7 +96,22 @@ def movie_detail(request, pk):
         "reviews": movie.reviews.select_related("user"),
         "review_form": form,
         "already_reviewed": already_reviewed,
+        "bookmarked": request.user.is_authenticated and movie.bookmarks.filter(user=request.user).exists(),
     })
+
+
+@login_required
+@require_POST
+def bookmark_toggle(request, pk):
+    movie = get_object_or_404(Movie, pk=pk)
+    with transaction.atomic():
+        bookmark, created = Bookmark.objects.get_or_create(user=request.user, movie=movie)
+        if not created:
+            bookmark.delete()
+    messages.success(
+        request, "Saved to your bookmarks." if created else "Removed from your bookmarks.", extra_tags="bookmark"
+    )
+    return redirect(movie)
 
 
 @require_http_methods(["GET", "POST"])

@@ -4,7 +4,7 @@
       <div class="review-header">
         <div class="review-meta">
           {% if show_movie %}<a class="text-link" href="{{ review.movie.get_absolute_url }}#reviews">{{ review.movie.title }}</a>{% endif %}
-          <span class="review-author">{{ review.author }}</span>
+          {% if review.user_id %}<a class="review-author text-link" href="{% url 'accounts:profile' review.user.username %}">{{ review.author }}</a>{% else %}<span class="review-author">{{ review.author }}</span>{% endif %}
           <span class="review-score">{% include "shared/icon.html" with name="star" %} <strong>{{ review.score }}/5</strong></span>
           <time datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"M j, Y" }}</time>
         </div>
