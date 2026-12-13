@@ -1,7 +1,7 @@
 from io import BytesIO
 from tempfile import TemporaryDirectory
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, Permission, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -33,6 +33,8 @@ class CatalogTests(TestCase):
         cls.movie.cast.add(cls.actor)
         cls.other_movie.cast.add(cls.actor)
         cls.admin = User.objects.create_user("admin", password="pass-12345", is_staff=True)
+        cls.admin.groups.add(Group.objects.get(name="Catalog editors"))
+        cls.bare_staff = User.objects.create_user("staff", password="pass-12345", is_staff=True)
         cls.member = User.objects.create_user("sam", password="pass-12345")
         cls.other_member = User.objects.create_user("lina", password="pass-12345")
 
@@ -402,3 +404,52 @@ class CatalogTests(TestCase):
         self.assertContains(editor, "plays a 15-second silent trailer")
         regular = self.client.get(reverse("movies:edit", args=[self.other_movie.pk]))
         self.assertContains(regular, 'name="trailer"')
+
+
+    def test_staff_without_permissions_cannot_manage(self):
+        protected = [
+            reverse("movies:add"),
+            reverse("movies:edit", args=[self.movie.pk]),
+            reverse("movies:delete", args=[self.movie.pk]),
+            reverse("actors:add"),
+            reverse("actors:edit", args=[self.actor.pk]),
+            reverse("actors:delete", args=[self.actor.pk]),
+        ]
+        self.client.force_login(self.bare_staff)
+        for url in protected:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+        body = self.client.get(self.movie.get_absolute_url()).content.decode()
+        self.assertNotIn("Edit movie", body)
+        self.assertNotIn("Delete movie", body)
+        self.assertNotContains(self.client.get(reverse("movies:list")), "Add movie")
+
+        review = Review.objects.create(movie=self.movie, user=self.member, text="Keep me", score=3)
+        delete_url = reverse("movies:review_delete", args=[self.movie.pk, review.pk])
+        self.assertNotContains(self.client.get(self.movie.get_absolute_url()), delete_url)
+        self.assertEqual(self.client.post(delete_url).status_code, 403)
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+
+    def test_each_permission_unlocks_only_its_action(self):
+        self.bare_staff.user_permissions.add(
+            Permission.objects.get(content_type__app_label="movies", codename="change_movie")
+        )
+        self.client.force_login(self.bare_staff)
+        self.assertEqual(self.client.get(reverse("movies:edit", args=[self.movie.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("movies:delete", args=[self.movie.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("movies:add")).status_code, 403)
+        body = self.client.get(self.movie.get_absolute_url()).content.decode()
+        self.assertIn("Edit movie", body)
+        self.assertNotIn("Delete movie", body)
+
+    def test_permission_without_staff_flag_is_not_enough(self):
+        self.member.groups.add(Group.objects.get(name="Catalog editors"))
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse("movies:add")).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("movies:list")), "Add movie")
+
+    def test_superuser_can_manage(self):
+        boss = User.objects.create_superuser("boss", password="pass-12345")
+        self.client.force_login(boss)
+        self.assertEqual(self.client.get(reverse("movies:add")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("actors:delete", args=[self.actor.pk])).status_code, 200)

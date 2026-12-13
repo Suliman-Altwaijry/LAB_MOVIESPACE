@@ -8,7 +8,7 @@
           <span class="review-score">{% include "shared/icon.html" with name="star" %} <strong>{{ review.score }}/5</strong></span>
           <time datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"M j, Y" }}</time>
         </div>
-        {% if not show_movie and user.is_authenticated %}{% if user.is_staff or review.user_id == user.pk %}
+        {% if not show_movie and user.is_authenticated %}{% if review.user_id == user.pk or user.is_staff and perms.movies.delete_review %}
           <a class="button danger-outline media-icon-button" href="{% url 'movies:review_delete' review.movie_id review.pk %}"
              aria-label="Delete review by {{ review.author }}">
             {% include "shared/icon.html" with name="trash-2" %}

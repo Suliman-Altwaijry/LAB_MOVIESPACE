@@ -81,7 +81,9 @@ class Review(models.Model):
         return self.name or "Anonymous"
 
     def can_delete(self, user):
-        return user.is_authenticated and (user.is_staff or user.pk == self.user_id)
+        if not user.is_authenticated:
+            return False
+        return user.pk == self.user_id or (user.is_staff and user.has_perm("movies.delete_review"))
 
 
 class MovieImage(models.Model):

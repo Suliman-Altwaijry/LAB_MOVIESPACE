@@ -27,7 +27,7 @@
     <div class="wrap section">
       <div class="empty">
         <h1>Discover movies</h1>
-        {% if user.is_staff %}
+        {% if user.is_staff and perms.movies.add_movie %}
         <p>Add a movie to start the catalog.</p>
         <a class="button primary" href="{% url 'movies:add' %}">Add movie</a>
         {% else %}

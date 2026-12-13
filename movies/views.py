@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe, require_http_methods
 
-from accounts.permissions import admin_required
+from accounts.permissions import staff_permission_required
 from actors.models import Actor
 
 from .catalog_data import TRAILER_DESCRIPTIONS, TRAILER_IDS, TRAILER_STARTS
@@ -134,13 +134,13 @@ def review_delete(request, pk, review_pk):
     })
 
 
-@admin_required
+@staff_permission_required("movies.add_movie")
 @require_http_methods(["GET", "POST"])
 def movie_add(request):
     return movie_form(request, Movie())
 
 
-@admin_required
+@staff_permission_required("movies.change_movie")
 @require_http_methods(["GET", "POST"])
 def movie_edit(request, pk):
     return movie_form(request, get_object_or_404(Movie, pk=pk))
@@ -184,7 +184,7 @@ def movie_form(request, movie):
     })
 
 
-@admin_required
+@staff_permission_required("movies.change_movie")
 @require_POST
 def gallery_remove(request, pk, image_pk):
     movie = get_object_or_404(Movie, pk=pk)
@@ -196,7 +196,7 @@ def gallery_remove(request, pk, image_pk):
     return redirect(f"{reverse('movies:edit', args=[pk])}#gallery")
 
 
-@admin_required
+@staff_permission_required("movies.delete_movie")
 @require_http_methods(["GET", "POST"])
 def movie_delete(request, pk):
     movie = get_object_or_404(Movie, pk=pk)
